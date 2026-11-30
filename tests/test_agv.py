@@ -21,6 +21,13 @@ class TestAGVInitialization:
         agv = AGV(track, start_position=5)
         assert agv.get_position() == 5
 
+    def test_agv_starts_without_cart(self):
+        """Test AGV starts with no cart."""
+        track = Track()
+        agv = AGV(track)
+        assert agv.cart is None
+        assert not agv.has_cart()
+
 
 class TestAGVMovement:
     """Test AGV movement functionality."""
@@ -134,3 +141,34 @@ class TestAGVReset:
 
         agv.reset()
         assert agv.get_position() == track.get_waypoint_index('X')
+
+    def test_reset_clears_cart(self):
+        """Test reset() clears the carried cart."""
+        from src.cart import Cart
+        from src.order import Order
+
+        track = Track()
+        agv = AGV(track)
+        agv.cart = Cart(Order(['Y']))
+
+        agv.reset()
+        assert agv.cart is None
+        assert not agv.has_cart()
+
+
+class TestAGVHasCart:
+    """Test has_cart method."""
+
+    def test_has_cart_false_when_none(self):
+        track = Track()
+        agv = AGV(track)
+        assert not agv.has_cart()
+
+    def test_has_cart_true_when_carrying(self):
+        from src.cart import Cart
+        from src.order import Order
+
+        track = Track()
+        agv = AGV(track)
+        agv.cart = Cart(Order(['Y']))
+        assert agv.has_cart()

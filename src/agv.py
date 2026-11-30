@@ -31,7 +31,7 @@ class AGV:
         # State machine attributes
         self.state = AGVState.MOVING
         self.current_station = None  # 'X', 'Y', 'Z', or 'D'
-        self.order = None
+        self.cart = None
 
     def move(self):
         """Advance to next tile with wraparound."""
@@ -40,6 +40,10 @@ class AGV:
     def get_position(self):
         """Return current tile index."""
         return self.position
+
+    def has_cart(self):
+        """Check if AGV is carrying a cart."""
+        return self.cart is not None
 
     def get_pixel_position(self):
         """Return (x, y) pixels for current position.
@@ -59,32 +63,7 @@ class AGV:
         self.position = self.track.get_waypoint_index('X')
         self.state = AGVState.MOVING
         self.current_station = None
-        self.order = None
-
-    def should_stop_at_station(self, waypoint_label):
-        """Check if AGV should stop at a waypoint's side tile.
-
-        Args:
-            waypoint_label: The waypoint to check ('X', 'Y', 'Z', or 'D')
-
-        Returns:
-            True if AGV should enter the side tile
-        """
-        if self.order is None:
-            return False
-
-        if waypoint_label == 'Y':
-            return self.order.has_y() and not self.order.y_picked
-        elif waypoint_label == 'Z':
-            return self.order.has_z() and not self.order.z_picked
-        elif waypoint_label == 'D':
-            # Always stop at D to deliver if order has items
-            return not self.order.is_empty() and not self.order.delivered
-        elif waypoint_label == 'X':
-            # X is handled separately for order generation
-            return False
-
-        return False
+        self.cart = None
 
     def get_current_waypoint(self):
         """Get the waypoint label at current position, if any.

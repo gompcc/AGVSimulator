@@ -6,7 +6,7 @@ import pygame
 class Visualizer:
     """Handle all Pygame rendering."""
 
-    def __init__(self, simulation, window_size=(500, 400)):
+    def __init__(self, simulation, window_size=(500, 500)):
         """Initialize Pygame and create display.
 
         Args:
@@ -31,9 +31,12 @@ class Visualizer:
             'text': (255, 255, 255),
             'paused': (255, 100, 100),
             'order': (100, 255, 100),
+            'cart_dot': (255, 220, 50),
+            'station_info': (200, 200, 200),
         }
 
         self.font = pygame.font.Font(None, 24)
+        self.small_font = pygame.font.Font(None, 20)
         self.large_font = pygame.font.Font(None, 36)
 
         track = self.simulation.track
@@ -43,7 +46,7 @@ class Visualizer:
 
         # Account for side tiles in offset calculation
         self.offset_x = (window_size[0] - track_width) // 2 + track.tile_size
-        self.offset_y = (window_size[1] - track_height) // 2 + track.tile_size
+        self.offset_y = (window_size[1] - track_height) // 2 + track.tile_size - 30
 
     def draw(self):
         """Render entire frame."""
@@ -51,6 +54,7 @@ class Visualizer:
         self.draw_side_tiles()
         self.draw_track()
         self.draw_waypoints()
+        self.draw_station_info()
         self.draw_agv()
         self.draw_info()
         pygame.display.flip()
@@ -123,8 +127,37 @@ class Visualizer:
                 (screen_x + offset[0], screen_y + offset[1])
             )
 
+    def draw_station_info(self):
+        """Draw cart count labels near each station's side tile."""
+        track = self.simulation.track
+        tile_size = track.tile_size
+        stations = self.simulation.stations
+
+        info_offsets = {
+            'X': (-40, tile_size + 2),
+            'Y': (tile_size + 2, tile_size + 2),
+            'Z': (tile_size + 2, tile_size + 2),
+            'D': (tile_size + 2, -self.small_font.get_height()),
+        }
+
+        for label in ('X', 'Y', 'Z', 'D'):
+            station = stations[label]
+            sx, sy = track.side_tiles[label]
+            screen_x = sx + self.offset_x
+            screen_y = sy + self.offset_y
+
+            offset = info_offsets[label]
+            count_text = f"{station.cart_count()}/{station.capacity}"
+            text_surface = self.small_font.render(
+                count_text, True, self.colors['station_info']
+            )
+            self.screen.blit(
+                text_surface,
+                (screen_x + offset[0], screen_y + offset[1])
+            )
+
     def draw_agv(self):
-        """Draw AGV as colored rectangle."""
+        """Draw AGV as colored rectangle, with cart dot if carrying."""
         agv = self.simulation.agv
         track = self.simulation.track
         tile_size = track.tile_size
@@ -134,19 +167,27 @@ class Visualizer:
         screen_y = y + self.offset_y
 
         padding = 3
-        pygame.draw.rect(
-            self.screen,
-            self.colors['agv'],
-            (
-                screen_x + padding,
-                screen_y + padding,
-                tile_size - 2 * padding,
-                tile_size - 2 * padding
-            )
+        agv_rect = (
+            screen_x + padding,
+            screen_y + padding,
+            tile_size - 2 * padding,
+            tile_size - 2 * padding
         )
+        pygame.draw.rect(self.screen, self.colors['agv'], agv_rect)
+
+        # Draw cart dot on AGV
+        if agv.has_cart():
+            center_x = screen_x + tile_size // 2
+            center_y = screen_y + tile_size // 2
+            pygame.draw.circle(
+                self.screen,
+                self.colors['cart_dot'],
+                (center_x, center_y),
+                4
+            )
 
     def draw_info(self):
-        """Draw pause state, order, and instructions."""
+        """Draw pause state, cart info, station details, and instructions."""
         instructions = "SPACE: Pause | R: Reset | Up/Down: Speed | ESC: Quit"
         text_surface = self.font.render(
             instructions, True, self.colors['text']
@@ -182,14 +223,41 @@ class Visualizer:
         speed_surface = self.font.render(speed_text, True, self.colors['text'])
         self.screen.blit(speed_surface, (10, 50))
 
-        # Order info
+        # Cart info
         order = self.simulation.get_order()
         if order:
-            order_text = f"Order: {order.get_display_string()}"
-            order_surface = self.font.render(
-                order_text, True, self.colors['order']
-            )
-            self.screen.blit(order_surface, (10, 70))
+            cart_text = f"Cart: {order.get_display_string()}"
+        else:
+            cart_text = "Cart: None"
+        cart_surface = self.font.render(
+            cart_text, True, self.colors['order']
+        )
+        self.screen.blit(cart_surface, (10, 70))
+
+        # Station details
+        y_start = 94
+        stations = self.simulation.stations
+
+        for label in ('Y', 'Z'):
+            station = stations[label]
+            parts = []
+            for cart in station.carts:
+                items_str = ",".join(cart.order.items) if cart.order.items else "Empty"
+                if cart.is_ready():
+                    parts.append(f"({items_str}) ready")
+                else:
+                    parts.append(f"({items_str}) {cart.remaining_processing_time:.1f}s")
+            detail = " | ".join(parts) if parts else "empty"
+            line = f"{label} [{station.cart_count()}/{station.capacity}]: {detail}"
+            surface = self.small_font.render(line, True, self.colors['station_info'])
+            self.screen.blit(surface, (10, y_start))
+            y_start += 18
+
+        x_station = stations['X']
+        d_station = stations['D']
+        xd_line = f"X: {x_station.cart_count()} carts | D: {d_station.cart_count()}/{d_station.capacity}"
+        xd_surface = self.small_font.render(xd_line, True, self.colors['station_info'])
+        self.screen.blit(xd_surface, (10, y_start))
 
     def quit(self):
         """Clean up Pygame."""
